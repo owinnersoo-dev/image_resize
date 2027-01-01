@@ -17,62 +17,82 @@
       <label class="drop" id="dropZone" for="fileInput"><div class="icon">🖼️</div><strong>PNG/JPG 파일을 끌어놓으세요</strong><span>또는 클릭해서 PNG · JPG · JPEG 파일을 여러 장 선택하세요</span><input id="fileInput" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" multiple /></label>
       <aside class="settings">
         <h2>변환 · 압축 설정</h2>
-        <div class="field"><div class="label"><span>JPEG 품질 / 압축률</span><span id="qualityText">85%</span></div><input id="quality" type="range" min="30" max="100" value="85" /><div class="hint">용량 줄이기: 70~85% · 화질 우선: 90~95%</div></div><div class="field"><div class="label"><span>이미지 크기</span><span id="resizeText">100%</span></div><input id="resize" type="range" min="25" max="100" step="5" value="100" /><div class="hint">해상도를 줄이면 JPG 용량을 더 크게 줄일 수 있습니다.</div></div>
+        <div class="field"><div class="label"><span>JPEG 품질 / 압축률</span><span id="qualityText">85%</span></div><input id="quality" type="range" min="30" max="100" value="85" /><div class="hint">용량 줄이기: 70~85% · 화질 우선: 90~95%</div></div><div class="field"><div class="label"><span>이미지 크기</span><span id="resizeText">100%</span></div><input id="resize" type="range" min="5" max="100" step="5" value="100" /><div class="hint">원본 가로·세로의 5~100%까지 조절합니다.</div></div>
         <div class="field"><div class="label"><span>투명 영역 배경색</span></div><div class="inline"><select id="backgroundPreset"><option value="#ffffff">흰색</option><option value="#000000">검정색</option><option value="#f5f5f5">연한 회색</option><option value="custom">직접 선택</option></select><input id="backgroundColor" type="color" value="#ffffff" /></div></div>
-        <div class="field"><div class="label"><span>파일명 뒤에 붙일 문구</span></div><input id="suffix" type="text" value="_compressed" placeholder="_compressed" /></div>
+        <div class="field"><div class="label"><span>원본 이름에 붙일 문구</span></div><input id="suffix" type="text" value="_compressed" placeholder="_compressed" /></div>
         <div class="field"><div class="label"><span>출력 확장자</span></div><select id="extension"><option value="jpg">.jpg</option><option value="jpeg">.jpeg</option></select></div>
-      </aside>
+<div class="field"><label class="label" for="batchName">일괄 저장 이름</label><input type="text" id="batchName" maxlength="60" placeholder="예) 여행"><div class="hint">여러 장은 여행_001, 여행_002 순으로 저장됩니다. 사진별 이름이 우선하며 새 이름에는 접미사가 붙지 않습니다.</div></div></aside>
     </section>
-    <div class="actions"><button class="btn primary" id="convertAll">전체 변환</button><button class="btn ghost" id="downloadZip" disabled>전체 파일 ZIP 저장</button><button class="btn ghost" id="downloadAll" disabled>파일별 모두 저장</button><button class="btn danger" id="clearAll">목록 비우기</button><div class="status" id="status">선택된 파일 없음</div></div>
+    <div class="actions"><button class="btn primary" id="convertAll">전체 변환</button><button class="btn ghost" id="downloadAll" disabled>변환 완료 파일 ZIP 저장</button><button class="btn danger" id="clearAll">목록 비우기</button><div class="status" id="status">선택된 파일 없음</div></div>
     <section class="list" id="fileList"><div class="empty">아직 선택된 PNG 파일이 없습니다.</div></section>
   </div>
-  <div class="notice">PNG의 투명 부분은 JPEG에서 지원되지 않아 선택한 배경색으로 채워집니다. JPG/JPEG는 같은 형식으로 다시 저장하면서 품질과 해상도를 낮춰 용량을 줄일 수 있습니다.</div>
+  <div class="notice">PNG의 투명 부분은 JPEG에서 지원되지 않아 선택한 배경색으로 채워집니다. 변환 완료 파일은 ZIP 하나로 일괄 저장되며, 개별 저장도 가능합니다. 동일한 파일명은 번호를 붙여 구분합니다. JPG/JPEG는 같은 형식으로 다시 저장하면서 품질과 해상도를 낮춰 용량을 줄일 수 있습니다.</div>
   <footer>단일 HTML 파일 · 오프라인 사용 가능 · 브라우저 내부 처리</footer>
 </div>
 <script>
 (() => {
-  const fileInput=document.getElementById('fileInput'),dropZone=document.getElementById('dropZone'),quality=document.getElementById('quality'),qualityText=document.getElementById('qualityText'),resize=document.getElementById('resize'),resizeText=document.getElementById('resizeText'),backgroundPreset=document.getElementById('backgroundPreset'),backgroundColor=document.getElementById('backgroundColor'),suffix=document.getElementById('suffix'),extension=document.getElementById('extension'),convertAll=document.getElementById('convertAll'),downloadZip=document.getElementById('downloadZip'),downloadAll=document.getElementById('downloadAll'),clearAll=document.getElementById('clearAll'),fileList=document.getElementById('fileList'),status=document.getElementById('status');
-  let items=[];
-  quality.addEventListener('input',()=>{qualityText.textContent=quality.value+'%';scheduleEstimate()});resize.addEventListener('input',()=>{resizeText.textContent=resize.value+'%';scheduleEstimate()});
+  const fileInput=document.getElementById('fileInput'),dropZone=document.getElementById('dropZone'),quality=document.getElementById('quality'),qualityText=document.getElementById('qualityText'),resize=document.getElementById('resize'),resizeText=document.getElementById('resizeText'),backgroundPreset=document.getElementById('backgroundPreset'),backgroundColor=document.getElementById('backgroundColor'),suffix=document.getElementById('suffix'),extension=document.getElementById('extension'),convertAll=document.getElementById('convertAll'),downloadAll=document.getElementById('downloadAll'),clearAll=document.getElementById('clearAll'),fileList=document.getElementById('fileList'),status=document.getElementById('status');
+  let items=[],converting=false,packing=false;
+  quality.addEventListener('input',()=>qualityText.textContent=quality.value+'%');resize.addEventListener('input',()=>resizeText.textContent=resize.value+'%');
   backgroundPreset.addEventListener('change',()=>{if(backgroundPreset.value!=='custom')backgroundColor.value=backgroundPreset.value});
   backgroundColor.addEventListener('input',()=>backgroundPreset.value='custom');
   ['dragenter','dragover'].forEach(t=>dropZone.addEventListener(t,e=>{e.preventDefault();dropZone.classList.add('drag')}));
   ['dragleave','drop'].forEach(t=>dropZone.addEventListener(t,e=>{e.preventDefault();dropZone.classList.remove('drag')}));
   dropZone.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
   fileInput.addEventListener('change',e=>{addFiles(e.target.files);fileInput.value=''});
-  function addFiles(input){const files=[...input].filter(f=>/image\/(png|jpeg)/i.test(f.type)||/\.(png|jpe?g)$/i.test(f.name));if(!files.length){alert('PNG, JPG, JPEG 파일만 선택할 수 있습니다.');return}for(const file of files){const id=crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());items.push({id,file,preview:URL.createObjectURL(file),outputUrl:null,outputBlob:null,estimatedSize:null,estimating:false,state:'ready',message:'변환 대기'})}render();scheduleEstimate()}
-  function render(){if(!items.length){fileList.innerHTML='<div class="empty">아직 선택된 PNG 파일이 없습니다.</div>';status.textContent='선택된 파일 없음';downloadAll.disabled=true;downloadZip.disabled=true;return}fileList.innerHTML=items.map(item=>`<div class="item" data-id="${item.id}"><img class="thumb" src="${item.preview}" alt=""><div class="meta"><strong title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</strong><small>원본 ${formatBytes(item.file.size)}${item.outputBlob?` → 결과 ${formatBytes(item.outputBlob.size)} · ${formatReduction(item.file.size,item.outputBlob.size)}`:item.estimating?' → 예상 계산 중...':item.estimatedSize!=null?` → 예상 ${formatBytes(item.estimatedSize)} · ${formatReduction(item.file.size,item.estimatedSize)}`:''}</small><div class="state ${item.state}">${item.message}</div></div><div class="item-actions">${item.outputUrl?'<button class="mini download" data-action="download">저장</button>':''}<button class="mini" data-action="remove">삭제</button></div></div>`).join('');const done=items.filter(x=>x.state==='done').length;const totalOriginal=items.reduce((sum,x)=>sum+x.file.size,0);const totalEstimated=items.reduce((sum,x)=>sum+(x.outputBlob?x.outputBlob.size:(x.estimatedSize??0)),0);const estimatedReady=items.every(x=>x.outputBlob||x.estimatedSize!=null);status.textContent=`${items.length}개 선택 · ${done}개 변환 완료${estimatedReady?` · 예상 전체 ${formatBytes(totalOriginal)} → ${formatBytes(totalEstimated)}`:''}`;downloadAll.disabled=done===0;downloadZip.disabled=done===0;fileList.querySelectorAll('.item').forEach(row=>{const id=row.dataset.id;row.querySelector('[data-action="remove"]').addEventListener('click',()=>removeItem(id));const dl=row.querySelector('[data-action="download"]');if(dl)dl.addEventListener('click',()=>downloadItem(id))})}
-  async function convertItem(item){item.state='ready';item.message='변환 중...';render();try{const bitmap=await createImageBitmap(item.file),canvas=document.createElement('canvas');const scale=Number(resize.value)/100;canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle=backgroundColor.value;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('JPEG 생성 실패')),'image/jpeg',Number(quality.value)/100));if(item.outputUrl)URL.revokeObjectURL(item.outputUrl);item.outputBlob=blob;item.outputUrl=URL.createObjectURL(blob);item.estimatedSize=blob.size;item.estimating=false;item.state='done';item.message=`완료 · ${formatReduction(item.file.size,blob.size)}`}catch(err){item.state='error';item.message='변환 실패: '+(err.message||'알 수 없는 오류')}render()}
-  convertAll.addEventListener('click',async()=>{if(!items.length){alert('먼저 PNG 파일을 선택하세요.');return}convertAll.disabled=true;clearAll.disabled=true;for(const item of items)await convertItem(item);convertAll.disabled=false;clearAll.disabled=false});
-  function outputName(name){const base=name.replace(/\.(png|jpe?g)$/i,'');return `${base}${suffix.value||''}.${extension.value}`}
-  function downloadItem(id){const item=items.find(x=>x.id===id);if(!item||!item.outputUrl)return;const a=document.createElement('a');a.href=item.outputUrl;a.download=outputName(item.file.name);document.body.appendChild(a);a.click();a.remove()}
-  downloadAll.addEventListener('click',async()=>{for(const item of items.filter(x=>x.outputUrl)){downloadItem(item.id);await new Promise(r=>setTimeout(r,220))}});
-  downloadZip.addEventListener('click',async()=>{
-    const completed=items.filter(x=>x.outputBlob);
-    if(!completed.length){alert('먼저 이미지를 변환해 주세요.');return}
-    downloadZip.disabled=true;downloadZip.textContent='ZIP 만드는 중...';
-    try{
-      const used=new Map(),files=[];
-      for(const item of completed){
-        let name=outputName(item.file.name),count=used.get(name)||0;used.set(name,count+1);
-        if(count){const dot=name.lastIndexOf('.');name=(dot>0?name.slice(0,dot):name)+`_${count+1}`+(dot>0?name.slice(dot):'')}
-        files.push({name,data:new Uint8Array(await item.outputBlob.arrayBuffer())});
-      }
-      const zipBlob=makeZip(files),a=document.createElement('a'),now=new Date(),stamp=`${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}${String(now.getMinutes()).padStart(2,'0')}`;
-      a.href=URL.createObjectURL(zipBlob);a.download=`변환_이미지_${stamp}.zip`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
-    }catch(err){alert('ZIP 파일 생성 중 오류가 발생했습니다: '+(err.message||err))}
-    finally{downloadZip.textContent='전체 파일 ZIP 저장';downloadZip.disabled=false}
-  });
-  function makeZip(files){
-    const enc=new TextEncoder(),locals=[],centrals=[];let offset=0;
-    const u16=n=>new Uint8Array([n&255,(n>>>8)&255]),u32=n=>new Uint8Array([n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255]);
-    const join=parts=>{const out=new Uint8Array(parts.reduce((n,p)=>n+p.length,0));let at=0;for(const p of parts){out.set(p,at);at+=p.length}return out};
-    for(const file of files){const name=enc.encode(file.name),crc=crc32(file.data),size=file.data.length,local=join([u32(0x04034b50),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(crc),u32(size),u32(size),u16(name.length),u16(0),name,file.data]);locals.push(local);centrals.push(join([u32(0x02014b50),u16(20),u16(20),u16(0x0800),u16(0),u16(0),u16(0),u32(crc),u32(size),u32(size),u16(name.length),u16(0),u16(0),u16(0),u16(0),u32(0),u32(offset),name]));offset+=local.length}
-    const central=join(centrals),end=join([u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(central.length),u32(offset),u16(0)]);return new Blob([...locals,central,end],{type:'application/zip'});
+  function addFiles(input){if(converting||packing)return;const files=[...input].filter(f=>/image\/(png|jpeg)/i.test(f.type)||/\.(png|jpe?g)$/i.test(f.name));if(!files.length){alert('PNG, JPG, JPEG 파일만 선택할 수 있습니다.');return}for(const file of files){const id=crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random());items.push({id,file,preview:URL.createObjectURL(file),outputUrl:null,outputBlob:null,state:'ready',message:'변환 대기'})}render()}
+  function render(){if(!items.length){fileList.innerHTML='<div class="empty">아직 선택된 PNG 파일이 없습니다.</div>';status.textContent='선택된 파일 없음';downloadAll.disabled=true;return}fileList.innerHTML=items.map(item=>`<div class="item" data-id="${item.id}"><img class="thumb" src="${item.preview}" alt=""><div class="meta"><strong title="${escapeHtml(item.file.name)}">${escapeHtml(item.file.name)}</strong><input class="rename" type="text" maxlength="60" aria-label="개별 저장 이름" style="margin:6px 0;width:100%;min-width:0" placeholder="개별 저장 이름 (확장자 제외)" value="${escapeHtml(item.custom||'')}" ${converting||packing?'disabled':''}><small>원본 ${formatBytes(item.file.size)}${item.outputBlob?` → 결과 ${formatBytes(item.outputBlob.size)} · ${formatReduction(item.file.size,item.outputBlob.size)}`:''}</small><div class="state ${item.state}">${item.message}</div></div><div class="item-actions">${item.outputUrl?'<button class="mini download" data-action="download">저장</button>':''}<button class="mini" data-action="remove">삭제</button></div></div>`).join('');const done=items.filter(x=>x.state==='done').length;status.textContent=`${items.length}개 선택 · ${done}개 변환 완료`;downloadAll.disabled=done===0||converting||packing;fileList.querySelectorAll('.item').forEach(row=>{const id=row.dataset.id;row.querySelector('.rename').oninput=e=>items.find(x=>x.id===id).custom=e.target.value;row.querySelector('[data-action="remove"]').addEventListener('click',()=>removeItem(id));const dl=row.querySelector('[data-action="download"]');if(dl)dl.addEventListener('click',()=>downloadItem(id))})}
+  async function convertItem(item){item.state='ready';item.message='변환 중...';render();try{const bitmap=await createImageBitmap(item.file),canvas=document.createElement('canvas');const scale=Number(resize.value)/100;canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle=backgroundColor.value;ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('JPEG 생성 실패')),'image/jpeg',Number(quality.value)/100));if(item.outputUrl)URL.revokeObjectURL(item.outputUrl);item.outputBlob=blob;item.outputUrl=URL.createObjectURL(blob);item.state='done';item.message=`완료 · ${canvas.width} × ${canvas.height}px · ${formatReduction(item.file.size,blob.size)}`}catch(err){item.state='error';item.message='변환 실패: '+(err.message||'알 수 없는 오류')}render()}
+  convertAll.addEventListener('click',async()=>{if(!items.length){alert('먼저 PNG 파일을 선택하세요.');return}converting=true;convertAll.disabled=true;clearAll.disabled=true;try{for(const item of items)await convertItem(item)}finally{converting=false;convertAll.disabled=false;clearAll.disabled=false;render()}});
+  function outputName(item){
+    const clean=v=>(v||'').trim().replace(/\.(png|jpe?g)$/i,'').replace(/[. ]+$/,'');
+    const group=clean(document.getElementById('batchName').value);
+    const numbered=group && group+(items.length>1?'_'+String(items.indexOf(item)+1).padStart(3,'0'):'');
+    const base=clean(item.custom)||numbered||(clean(item.file.name)+suffix.value)||'image';
+    return base.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'.'+extension.value
   }
-  function crc32(data){let crc=0xffffffff;for(const b of data){crc^=b;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}return(crc^0xffffffff)>>>0}
-  function removeItem(id){const i=items.findIndex(x=>x.id===id);if(i<0)return;const item=items[i];URL.revokeObjectURL(item.preview);if(item.outputUrl)URL.revokeObjectURL(item.outputUrl);items.splice(i,1);render()}
-  clearAll.addEventListener('click',()=>{for(const item of items){URL.revokeObjectURL(item.preview);if(item.outputUrl)URL.revokeObjectURL(item.outputUrl)}items=[];render()});
+  function downloadItem(id){const item=items.find(x=>x.id===id);if(!item||!item.outputUrl)return;const a=document.createElement('a');a.href=item.outputUrl;a.download=outputName(item);document.body.appendChild(a);a.click();a.remove()}
+  const crcTable=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=(n&1)?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+async function crcBlob(blob){let crc=0xffffffff;for(let start=0;start<blob.size;start+=4194304){const bytes=new Uint8Array(await blob.slice(start,start+4194304).arrayBuffer());for(let i=0;i<bytes.length;i++)crc=crcTable[(crc^bytes[i])&255]^(crc>>>8);await new Promise(r=>setTimeout(r,0));}return (crc^0xffffffff)>>>0;}
+function zipHeader(length,fields){const bytes=new Uint8Array(length),view=new DataView(bytes.buffer);for(const [offset,value,size] of fields){if(size===2)view.setUint16(offset,value,true);else view.setUint32(offset,value,true)}return bytes;}
+
+  async function makeZip(entries,onProgress=()=>{}){
+    if(entries.length>65535)throw new Error('파일이 너무 많습니다. 나누어 저장해 주세요.');
+    const parts=[],central=[],encoder=new TextEncoder();let offset=0;
+    const now=new Date(),time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1),date=((Math.max(1980,now.getFullYear())-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+    for(let i=0;i<entries.length;i++){
+      const {blob,name:filename}=entries[i],name=encoder.encode(filename);
+      if(name.length>65535||blob.size>=0xffffffff||offset+blob.size+name.length+30>=0xffffffff)throw new Error('ZIP은 전체 약 4GB 미만을 지원합니다. 파일을 나누어 저장해 주세요.');
+      onProgress(i+1,entries.length);const crc=await crcBlob(blob);
+      parts.push(zipHeader(30,[[0,0x04034b50,4],[4,20,2],[6,0x800,2],[10,time,2],[12,date,2],[14,crc,4],[18,blob.size,4],[22,blob.size,4],[26,name.length,2]]),name,blob);
+      central.push(zipHeader(46,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x800,2],[12,time,2],[14,date,2],[16,crc,4],[20,blob.size,4],[24,blob.size,4],[28,name.length,2],[42,offset,4]]),name);
+      offset+=30+name.length+blob.size;
+    }
+    const size=central.reduce((n,x)=>n+x.length,0);if(offset+size+22>=0xffffffff)throw new Error('ZIP 크기 한도를 초과했습니다.');
+    return new Blob([...parts,...central,zipHeader(22,[[0,0x06054b50,4],[8,entries.length,2],[10,entries.length,2],[12,size,4],[16,offset,4]])],{type:'application/zip'});
+  }
+  downloadAll.addEventListener('click',async()=>{
+    if(converting||packing)return;
+    const completed=items.filter(x=>x.outputBlob&&x.state==='done');if(!completed.length)return;
+    packing=true;convertAll.disabled=true;clearAll.disabled=true;downloadAll.disabled=true;
+    try{
+      const used=new Set();
+      const entries=completed.map(item=>{
+        let name=outputName(item).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_');
+        if(name==='.'||name==='..'||!name)name='image.jpg';
+        const base=name.replace(/\.[^.]+$/,''),ext=name.slice(base.length);let n=2,unique=name;
+        while(used.has(unique.toLowerCase()))unique=base+' ('+(n++)+')'+ext;
+        used.add(unique.toLowerCase());return {name:unique,blob:item.outputBlob};
+      });
+      const zip=await makeZip(entries,(i,total)=>{status.textContent='ZIP 준비 중 '+i+' / '+total;downloadAll.textContent='ZIP 생성 중…'});
+      const url=URL.createObjectURL(zip),a=document.createElement('a');a.href=url;a.download='변환완료_사진_'+new Date().toISOString().slice(0,10)+'.zip';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+      status.textContent=completed.length+'개 사진 ZIP 다운로드 요청 완료';
+    }catch(err){status.textContent='ZIP 생성 실패';alert(err.message||'ZIP 생성에 실패했습니다. 개별 저장을 이용해 주세요.');}
+    finally{packing=false;convertAll.disabled=false;clearAll.disabled=false;downloadAll.disabled=!items.some(x=>x.state==='done'&&x.outputBlob);downloadAll.textContent='변환 완료 파일 ZIP 저장';}
+  });
+
+  function removeItem(id){if(converting||packing)return;const i=items.findIndex(x=>x.id===id);if(i<0)return;const item=items[i];URL.revokeObjectURL(item.preview);if(item.outputUrl)URL.revokeObjectURL(item.outputUrl);items.splice(i,1);render()}
+  clearAll.addEventListener('click',()=>{if(converting||packing)return;for(const item of items){URL.revokeObjectURL(item.preview);if(item.outputUrl)URL.revokeObjectURL(item.outputUrl)}items=[];render()});
   function formatBytes(bytes){if(bytes===0)return'0 B';const units=['B','KB','MB','GB'],i=Math.floor(Math.log(bytes)/Math.log(1024));return`${(bytes/Math.pow(1024,i)).toFixed(i?1:0)} ${units[i]}`}
   function formatReduction(before,after){if(!before)return'';const pct=((before-after)/before)*100;return pct>=0?`${pct.toFixed(1)}% 감소`:`${Math.abs(pct).toFixed(1)}% 증가`}
   function escapeHtml(str){return str.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[ch]))}
